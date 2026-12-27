@@ -38,7 +38,7 @@
     },
     "packages/collector": {
       "name": "@cgaravitoq/aiusage",
-      "version": "0.5.3",
+      "version": "0.5.4",
       "bin": {
         "aiusage": "./src/cli.ts",
       },
