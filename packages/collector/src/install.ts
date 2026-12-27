@@ -1,5 +1,5 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { mkdir, realpath, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   type CollectorConfig,
@@ -61,6 +61,21 @@ const resolveCliPath = (): string =>
 
 const canonicalUrl = (url: string): string => url.replace(/\/+$/, "");
 
+async function schedulableBun(execPath: string): Promise<string> {
+  const prefix = /^(.+)\/Cellar\//.exec(execPath)?.[1];
+  if (prefix === undefined) {
+    return execPath;
+  }
+  const linked = join(prefix, "bin", "bun");
+  try {
+    return (await realpath(linked)) === (await realpath(execPath))
+      ? linked
+      : execPath;
+  } catch {
+    return execPath;
+  }
+}
+
 function scheduleFiles(
   platform: SupportedPlatform,
   paths: { plist: string; service: string; timer: string },
@@ -115,7 +130,7 @@ export async function install(options: InstallOptions): Promise<InstallPlan> {
   }
   const files = scheduleFiles(platform, paths, {
     cliPath,
-    execPath: options.execPath ?? process.execPath,
+    execPath: await schedulableBun(options.execPath ?? process.execPath),
     stderrLog: paths.stderrLog,
     stdoutLog: paths.stdoutLog,
   });
