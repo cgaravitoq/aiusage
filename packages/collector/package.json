@@ -1,6 +1,6 @@
 {
   "name": "@cgaravitoq/aiusage",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "description": "Report local ccusage token usage to an aiusage instance",
   "type": "module",
   "bin": {
