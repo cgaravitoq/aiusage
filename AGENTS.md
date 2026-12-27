@@ -78,7 +78,7 @@ Use the global package for scheduling; non-dry `install` rejects Bun's `/install
 By default it reads `~/.config/aiusage/config.json`, with `AIUSAGE_HOME` and `XDG_CONFIG_HOME` able to change that location, and sends the report to `POST /api/report` of every target in it.
 The config is `{ targets: [{ url, key }], timezone? }`; the single-target `{ url, key, timezone? }` shape written before targets existed still reads.
 `install` adds the target for a new url, replaces the key of a url already configured and keeps the rest, then writes that config plus a launchd agent on macOS or a systemd user timer on Linux, and Windows is unsupported.
-`collect` reports the last 14 calendar days to `/api/report` and prints one `accepted <n> days for <machine> at <url>` line per target, where `<n>` is the number of usage rows the instance stored and not a count of calendar days; it exits 1 when any target rejects the report.
+`collect` reports the last 14 calendar days to `/api/report` and prints one `accepted <n> days for <machine> at <url>` line per target, where `<n>` is the number of usage rows the instance stored and not a count of calendar days; it exits 1 when any target rejects the report or when a source could not be read in full or priced for lack of a price table, after sending what the healthy sources gave, while a model without a price only prints a warning.
 The machine is identified by its platform uuid on macOS or its `/etc/machine-id` on Linux, and by the hostname, which changes with the network, when the platform identifier cannot be read; the worker also reads that identifier out of the reports an older collector sends with the hostname in front of it.
 Upgrade and schedule commands are in `README.md`.
 

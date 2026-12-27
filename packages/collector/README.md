@@ -27,7 +27,8 @@ The config is `{ "targets": [{ "url": "...", "key": "..." }], "timezone": "..." 
 The rows come from ccusage for every agent it detects except Antigravity, plus two sources the collector decodes itself: the Antigravity CLI conversations under `~/.gemini/antigravity-cli/conversations`, reported as `antigravity` in place of ccusage's Antigravity rows because ccusage's adapter leaves the reasoning tokens out of output and names the model with its effort suffix, and the Devin CLI transcripts, which ccusage has no adapter for, under `~/.local/share/devin/cli/transcripts`, reported as `devin` with the effort suffix of each model collapsed into its LiteLLM name.
 Both are priced from the LiteLLM table cached for a day at `~/.config/aiusage/litellm-prices.json`.
 
-`collect` prints one `accepted <n> days for <machine> at <url>` line per target, where `<n>` is the number of usage rows the instance stored rather than a count of calendar days, and exits 1 when any target rejects the report.
+`collect` prints one `accepted <n> days for <machine> at <url>` line per target, where `<n>` is the number of usage rows the instance stored rather than a count of calendar days, and exits 1 when any target rejects the report or when a source could not be read in full or priced for lack of a price table, after sending what the healthy sources gave.
+A model the price table does not carry only prints a warning.
 
 ## Upgrade
 

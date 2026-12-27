@@ -44,11 +44,12 @@ export type TargetResult =
 export type CollectResult =
   | {
       kind: "reported";
+      incomplete: boolean;
       machine: string;
       targets: TargetResult[];
       warnings: string[];
     }
-  | { kind: "empty"; warnings: string[] }
+  | { kind: "empty"; incomplete: boolean; warnings: string[] }
   | { kind: "missing-config"; configFile: string }
   | { kind: "failed"; message: string; warnings: string[] };
 
@@ -302,11 +303,15 @@ export async function collect(options: CollectOptions): Promise<CollectResult> {
   const warnings =
     ccusageFailure === null ? [] : [`ccusage: ${ccusageFailure}`];
   warnings.push(...antigravity.warnings, ...devin.warnings);
+  const incomplete =
+    ccusageFailure !== null ||
+    antigravity.providers.length === 0 ||
+    devin.providers.length === 0;
   if (days.length === 0) {
     if (ccusageFailure !== null) {
       return { kind: "failed", message: ccusageFailure, warnings };
     }
-    return { kind: "empty", warnings };
+    return { incomplete, kind: "empty", warnings };
   }
 
   const usage: UsageReport = {
@@ -325,5 +330,5 @@ export async function collect(options: CollectOptions): Promise<CollectResult> {
   for (const target of config.config.targets) {
     targets.push(await reportTarget(fetcher, target, usage, requestTimeoutMs));
   }
-  return { kind: "reported", machine, targets, warnings };
+  return { incomplete, kind: "reported", machine, targets, warnings };
 }

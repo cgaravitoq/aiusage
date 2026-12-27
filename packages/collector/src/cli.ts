@@ -40,11 +40,11 @@ async function runCollect(io: CliIo): Promise<number> {
     for (const warning of result.warnings) {
       io.stderr(warning);
     }
+    let exitCode = result.incomplete ? 1 : 0;
     if (result.kind === "empty") {
       io.stdout("nothing to report");
-      return 0;
+      return exitCode;
     }
-    let exitCode = 0;
     for (const target of result.targets) {
       if ("accepted" in target) {
         io.stdout(
