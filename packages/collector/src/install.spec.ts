@@ -214,6 +214,55 @@ describe("install", () => {
     ).toEqual([{ key: "tmx_second", url: "https://tv.example" }]);
   });
 
+  it.each([
+    { targets: [{ key: "tmx_first", url: "https://a.example" }] },
+    { key: "tmx_first", url: "https://a.example" },
+  ])("keeps the saved timezone on a reinstall without one", async (stored) => {
+    const home = await makeHome();
+    const paths = collectorPaths({ home });
+    await mkdir(dirname(paths.configFile), { recursive: true });
+    await writeFile(
+      paths.configFile,
+      JSON.stringify({ ...stored, timezone: "Asia/Tokyo" }),
+    );
+
+    await install({
+      cliPath,
+      env: { home },
+      execPath,
+      key: "tmx_rotated",
+      platform: "darwin",
+      uid: 501,
+      url: "https://a.example",
+    });
+
+    expect(JSON.parse(await readFile(paths.configFile, "utf8"))).toEqual({
+      targets: [{ key: "tmx_rotated", url: "https://a.example" }],
+      timezone: "Asia/Tokyo",
+    });
+  });
+
+  it("prefers the requested timezone over the saved one", async () => {
+    const home = await makeHome();
+    const paths = collectorPaths({ home });
+    const base = {
+      cliPath,
+      env: { home },
+      execPath,
+      key: "tmx_secret_value",
+      platform: "darwin" as const,
+      uid: 501,
+      url: "https://a.example",
+    };
+    await install({ ...base, timezone: "Asia/Tokyo" });
+
+    await install({ ...base, timezone: "Europe/Madrid" });
+
+    expect(JSON.parse(await readFile(paths.configFile, "utf8")).timezone).toBe(
+      "Europe/Madrid",
+    );
+  });
+
   it("stores the canonical spelling of a non-machine zone", async () => {
     const home = await makeHome();
     const paths = collectorPaths({ home });

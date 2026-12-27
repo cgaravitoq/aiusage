@@ -72,7 +72,8 @@ bun add -g @cgaravitoq/aiusage
 aiusage install --url <url> --key <key>
 ```
 
-Pass `--timezone <zone>` to `install` to override the machine's IANA timezone.
+`install` keeps the timezone already in the config and takes the machine's IANA timezone when there is none; pass `--timezone <zone>` to change it.
+A new timezone makes each instance drop the days it stored for this machine, and the next report brings back only the last 14.
 Non-dry `aiusage install` refuses Bun paths containing `/install/cache/` or a `bunx-<digits>-<package>` directory segment because those paths can disappear while a schedule still points to them.
 Run `aiusage collect` to report the last 14 calendar days immediately.
 The rows come from ccusage for every agent it detects except Antigravity, plus two sources the collector decodes itself and prices from the LiteLLM table it caches for a day at `~/.config/aiusage/litellm-prices.json`: the Antigravity CLI conversations under `~/.gemini/antigravity-cli`, reported as `antigravity` in place of ccusage's Antigravity rows because ccusage's adapter leaves the reasoning tokens out of output and names the model with its effort suffix, and the Devin CLI transcripts, which ccusage has no adapter for, under `~/.local/share/devin/cli/transcripts`, reported as `devin` with the effort suffix of each model collapsed into its LiteLLM name.

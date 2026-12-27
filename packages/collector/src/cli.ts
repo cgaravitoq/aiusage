@@ -112,7 +112,10 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     .description("Write the aiusage config and the local schedule")
     .requiredOption("--url <url>", "aiusage base url")
     .requiredOption("--key <key>", "aiusage api key")
-    .option("--timezone <zone>", "IANA timezone, defaults to the machine zone")
+    .option(
+      "--timezone <zone>",
+      "IANA timezone, defaults to the saved zone, then to the machine zone",
+    )
     .option("--dry-run", "print the files without writing them", false)
     .action(async (options: InstallCommandOptions) => {
       exitCode = await runInstall(options, io);

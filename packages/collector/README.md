@@ -13,7 +13,9 @@ aiusage install --url <url> --key <key>
 ```
 
 `install` writes `~/.config/aiusage/config.json` with mode 600 and a launchd agent on macOS or a systemd user timer on Linux that runs `aiusage collect` every fifteen minutes.
-Pass `--timezone <zone>` to override the machine's IANA timezone, or `--dry-run` to print the files without writing them.
+It keeps the timezone already in the config and takes the machine's IANA timezone when there is none; pass `--timezone <zone>` to change it.
+A new timezone makes each instance drop the days it stored for this machine, and the next report brings back only the last 14.
+Pass `--dry-run` to print the files without writing them.
 Non-dry `install` refuses Bun paths containing `/install/cache/` or a `bunx-<digits>-<package>` directory segment, because those paths can disappear while a schedule still points to them.
 
 Running `install` with a new url adds a target and keeps the existing ones, and running it again with a configured url replaces that target's key, so one machine can feed a personal instance and a team board at once.

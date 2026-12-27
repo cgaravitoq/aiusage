@@ -3,7 +3,6 @@ import { dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   type CollectorConfig,
-  type CollectorTarget,
   canonicalTimezone,
   collectorConfig,
   readConfig,
@@ -76,27 +75,29 @@ function scheduleFiles(
   ];
 }
 
-async function configuredTargets(
+async function savedConfig(
   configFile: string,
-): Promise<CollectorTarget[]> {
+): Promise<CollectorConfig | null> {
   const existing = await readConfig(configFile);
   if (existing.kind === "invalid") {
     throw new Error(existing.message);
   }
-  return existing.kind === "ok" ? existing.config.targets : [];
+  return existing.kind === "ok" ? existing.config : null;
 }
 
 export async function install(options: InstallOptions): Promise<InstallPlan> {
   const env = options.env ?? processEnv();
   const platform = resolvePlatform(options.platform ?? process.platform);
   const paths = collectorPaths(env);
-  const requestedTimezone = options.timezone ?? runtimeTimezone();
+  const saved = await savedConfig(paths.configFile);
+  const requestedTimezone =
+    options.timezone ?? saved?.timezone ?? runtimeTimezone();
   const timezone = canonicalTimezone(requestedTimezone);
   if (timezone === null) {
     throw new Error(`invalid timezone: ${requestedTimezone}`);
   }
   const url = canonicalUrl(options.url);
-  const others = (await configuredTargets(paths.configFile)).filter(
+  const others = (saved?.targets ?? []).filter(
     (target) => canonicalUrl(target.url) !== url,
   );
   const config = collectorConfig.parse({
