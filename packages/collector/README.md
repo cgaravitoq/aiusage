@@ -13,8 +13,9 @@ aiusage install --url <url> --key <key>
 ```
 
 `install` writes `~/.config/aiusage/config.json` with mode 600 and a launchd agent on macOS or a systemd user timer on Linux that runs `aiusage collect` every fifteen minutes.
-It keeps the timezone already in the config and takes the machine's IANA timezone when there is none; pass `--timezone <zone>` to change it.
+`install` takes the timezone from `--timezone`, then from the saved config, then from the computer.
 A new timezone makes each instance drop the days it stored for this machine, and the next report brings back only the last 14.
+When Bun runs from a Homebrew `Cellar` folder and the prefix's `bin/bun` resolves to the same file, the schedule uses that link, so it survives a Bun upgrade.
 Pass `--dry-run` to print the files without writing them.
 Non-dry `install` refuses Bun paths containing `/install/cache/` or a `bunx-<digits>-<package>` directory segment, because those paths can disappear while a schedule still points to them.
 
@@ -27,8 +28,9 @@ The config is `{ "targets": [{ "url": "...", "key": "..." }], "timezone": "..." 
 The rows come from ccusage for every agent it detects except Antigravity, plus two sources the collector decodes itself: the Antigravity CLI conversations under `~/.gemini/antigravity-cli/conversations`, reported as `antigravity` in place of ccusage's Antigravity rows because ccusage's adapter leaves the reasoning tokens out of output and names the model with its effort suffix, and the Devin CLI transcripts, which ccusage has no adapter for, under `~/.local/share/devin/cli/transcripts`, reported as `devin` with the effort suffix of each model collapsed into its LiteLLM name.
 Both are priced from the LiteLLM table cached for a day at `~/.config/aiusage/litellm-prices.json`.
 
-`collect` prints one `accepted <n> days for <machine> at <url>` line per target, where `<n>` is the number of usage rows the instance stored rather than a count of calendar days, and exits 1 when any target rejects the report or when a source could not be read in full or priced for lack of a price table, after sending what the healthy sources gave.
-A model the price table does not carry only prints a warning.
+`collect` prints one `accepted <n> days for <machine> at <url>` line per target, where `<n>` is the number of usage rows in the report rather than a count of calendar days or of rows written.
+It exits 1 when any target rejects the report or any source fails, after reporting the rows it could get, and a model without a price only prints a warning.
+A source fails when ccusage fails, when an Antigravity or Devin file cannot be read in full, or when there is no price table, fetched or cached, and the window has any Antigravity or Devin step, even if those steps add up to zero tokens.
 
 ## Upgrade
 
