@@ -388,6 +388,51 @@ describe("recordUsage", () => {
     ]);
   });
 
+  it("only raises a stored row of a provider the report leaves out", async () => {
+    const sqlite = database();
+    const db = sqlite.asD1();
+    const userId = seedUser(sqlite);
+    const devin = (tokens: Partial<UsageDay>) =>
+      day({
+        cache_create: 0,
+        cache_read: 0,
+        input: 0,
+        model: "devin-a",
+        output: 0,
+        provider: "devin",
+        ...tokens,
+      });
+    const storedAfter = async (row: UsageDay, providers: string[]) => {
+      await recordUsage(
+        db,
+        userId,
+        report("mac-1", [row], "UTC", providers),
+        reportedAt,
+      );
+      const [{ cache_create, cache_read, input, output }] = storedUsage(sqlite);
+      return [input, output, cache_create, cache_read];
+    };
+
+    expect(await storedAfter(devin({ input: 60, cache_read: 40 }), [])).toEqual(
+      [60, 0, 0, 40],
+    );
+    expect(
+      await storedAfter(devin({ input: 70, cache_read: 20 }), ["anthropic"]),
+    ).toEqual([60, 0, 0, 40]);
+    expect(
+      await storedAfter(devin({ input: 70, cache_read: 30 }), ["anthropic"]),
+    ).toEqual([60, 0, 0, 40]);
+    expect(
+      await storedAfter(
+        devin({ input: 50, output: 20, cache_create: 20, cache_read: 30 }),
+        ["anthropic"],
+      ),
+    ).toEqual([50, 20, 20, 30]);
+    expect(await storedAfter(devin({ input: 30 }), ["devin"])).toEqual([
+      30, 0, 0, 0,
+    ]);
+  });
+
   it("a report without providers prunes nothing and stores its days", async () => {
     const sqlite = database();
     const db = sqlite.asD1();

@@ -1,9 +1,8 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { mkdir, realpath, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   type CollectorConfig,
-  type CollectorTarget,
   canonicalTimezone,
   collectorConfig,
   readConfig,
@@ -62,6 +61,21 @@ const resolveCliPath = (): string =>
 
 const canonicalUrl = (url: string): string => url.replace(/\/+$/, "");
 
+async function schedulableBun(execPath: string): Promise<string> {
+  const prefix = /^(.+)\/Cellar\//.exec(execPath)?.[1];
+  if (prefix === undefined) {
+    return execPath;
+  }
+  const linked = join(prefix, "bin", "bun");
+  try {
+    return (await realpath(linked)) === (await realpath(execPath))
+      ? linked
+      : execPath;
+  } catch {
+    return execPath;
+  }
+}
+
 function scheduleFiles(
   platform: SupportedPlatform,
   paths: { plist: string; service: string; timer: string },
@@ -76,27 +90,29 @@ function scheduleFiles(
   ];
 }
 
-async function configuredTargets(
+async function savedConfig(
   configFile: string,
-): Promise<CollectorTarget[]> {
+): Promise<CollectorConfig | null> {
   const existing = await readConfig(configFile);
   if (existing.kind === "invalid") {
     throw new Error(existing.message);
   }
-  return existing.kind === "ok" ? existing.config.targets : [];
+  return existing.kind === "ok" ? existing.config : null;
 }
 
 export async function install(options: InstallOptions): Promise<InstallPlan> {
   const env = options.env ?? processEnv();
   const platform = resolvePlatform(options.platform ?? process.platform);
   const paths = collectorPaths(env);
-  const requestedTimezone = options.timezone ?? runtimeTimezone();
+  const saved = await savedConfig(paths.configFile);
+  const requestedTimezone =
+    options.timezone ?? saved?.timezone ?? runtimeTimezone();
   const timezone = canonicalTimezone(requestedTimezone);
   if (timezone === null) {
     throw new Error(`invalid timezone: ${requestedTimezone}`);
   }
   const url = canonicalUrl(options.url);
-  const others = (await configuredTargets(paths.configFile)).filter(
+  const others = (saved?.targets ?? []).filter(
     (target) => canonicalUrl(target.url) !== url,
   );
   const config = collectorConfig.parse({
@@ -114,7 +130,7 @@ export async function install(options: InstallOptions): Promise<InstallPlan> {
   }
   const files = scheduleFiles(platform, paths, {
     cliPath,
-    execPath: options.execPath ?? process.execPath,
+    execPath: await schedulableBun(options.execPath ?? process.execPath),
     stderrLog: paths.stderrLog,
     stdoutLog: paths.stdoutLog,
   });

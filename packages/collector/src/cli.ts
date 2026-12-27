@@ -40,11 +40,11 @@ async function runCollect(io: CliIo): Promise<number> {
     for (const warning of result.warnings) {
       io.stderr(warning);
     }
+    let exitCode = result.incomplete ? 1 : 0;
     if (result.kind === "empty") {
       io.stdout("nothing to report");
-      return 0;
+      return exitCode;
     }
-    let exitCode = 0;
     for (const target of result.targets) {
       if ("accepted" in target) {
         io.stdout(
@@ -112,7 +112,10 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     .description("Write the aiusage config and the local schedule")
     .requiredOption("--url <url>", "aiusage base url")
     .requiredOption("--key <key>", "aiusage api key")
-    .option("--timezone <zone>", "IANA timezone, defaults to the machine zone")
+    .option(
+      "--timezone <zone>",
+      "IANA timezone, defaults to the saved zone, then to the machine zone",
+    )
     .option("--dry-run", "print the files without writing them", false)
     .action(async (options: InstallCommandOptions) => {
       exitCode = await runInstall(options, io);

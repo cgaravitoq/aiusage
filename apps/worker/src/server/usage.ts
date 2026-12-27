@@ -111,7 +111,9 @@ function batchesOf(
  * drops the dates it no longer carries, the date prune drops the models it no
  * longer carries on a date it still reports, and the upsert leaves a row alone
  * while it already holds the reported numbers. An unchanged report writes none
- * of them. */
+ * of them. A provider missing from the report's own list was read only in part,
+ * so its rows are a lower bound: they replace a stored one only when they carry
+ * more tokens. */
 const pruneGapSql = `DELETE FROM usage_days
 WHERE user_id = ? AND machine_id = ? AND provider = ? AND date > ? AND date < ?`;
 
@@ -131,11 +133,14 @@ ON CONFLICT (user_id, machine_id, date, provider, model) DO UPDATE SET
   cache_read = excluded.cache_read,
   cost_usd = excluded.cost_usd,
   updated_at = CURRENT_TIMESTAMP
-WHERE usage_days.input IS NOT excluded.input
+WHERE (? OR excluded.input + excluded.output + excluded.cache_create
+    + excluded.cache_read > usage_days.input + usage_days.output
+    + usage_days.cache_create + usage_days.cache_read)
+  AND (usage_days.input IS NOT excluded.input
   OR usage_days.output IS NOT excluded.output
   OR usage_days.cache_create IS NOT excluded.cache_create
   OR usage_days.cache_read IS NOT excluded.cache_read
-  OR usage_days.cost_usd IS NOT excluded.cost_usd`;
+  OR usage_days.cost_usd IS NOT excluded.cost_usd)`;
 
 export async function hashApiKey(key: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", encoder.encode(key));
@@ -233,6 +238,7 @@ export async function recordUsage(
             day.cache_create,
             day.cache_read,
             day.cost_usd,
+            report.providers?.includes(day.provider) === false ? 0 : 1,
           ),
       ),
     ]);

@@ -243,6 +243,7 @@ describe("collect", () => {
     });
 
     expect(result).toEqual({
+      incomplete: false,
       kind: "reported",
       machine: "abc-123",
       targets: [{ accepted: 3, url: "http://localhost:8797/" }],
@@ -377,6 +378,7 @@ describe("collect", () => {
     });
 
     expect(result).toEqual({
+      incomplete: false,
       kind: "reported",
       machine: "abc-123",
       targets: [{ accepted: 4, url }],
@@ -487,6 +489,7 @@ describe("collect", () => {
     });
 
     expect(result).toEqual({
+      incomplete: false,
       kind: "reported",
       machine: "abc-123",
       targets: [{ accepted: 4, url }],
@@ -535,6 +538,7 @@ describe("collect", () => {
     });
 
     expect(result).toEqual({
+      incomplete: true,
       kind: "reported",
       machine: "abc-123",
       targets: [{ accepted: 4, url }],
@@ -580,6 +584,7 @@ describe("collect", () => {
     });
 
     expect(result).toEqual({
+      incomplete: false,
       kind: "reported",
       machine: "abc-123",
       targets: [{ accepted: 2, url }],
@@ -679,6 +684,7 @@ describe("collect", () => {
     });
 
     expect(result).toEqual({
+      incomplete: true,
       kind: "reported",
       machine: "abc-123",
       targets: [{ accepted: 3, url }],
@@ -771,6 +777,7 @@ describe("collect", () => {
     });
 
     expect(result).toEqual({
+      incomplete: true,
       kind: "reported",
       machine: "abc-123",
       targets: [{ accepted: 4, url }],
@@ -800,6 +807,7 @@ describe("collect", () => {
     });
 
     expect(result).toEqual({
+      incomplete: false,
       kind: "reported",
       machine: "abc-123",
       targets: [
@@ -838,6 +846,7 @@ describe("collect", () => {
       });
 
       expect(result).toEqual({
+        incomplete: false,
         kind: "reported",
         machine: "abc-123",
         targets: [
@@ -865,6 +874,7 @@ describe("collect", () => {
     });
 
     expect(result).toEqual({
+      incomplete: false,
       kind: "reported",
       machine: "abc-123",
       targets: [
@@ -904,6 +914,7 @@ describe("collect", () => {
     });
 
     expect(result).toEqual({
+      incomplete: false,
       kind: "reported",
       machine: "abc-123",
       targets: [
@@ -1007,6 +1018,7 @@ describe("collect", () => {
     });
 
     expect(result).toEqual({
+      incomplete: false,
       kind: "reported",
       machine: "abc-123",
       targets: [{ accepted: 2501, url }],
@@ -1086,6 +1098,7 @@ describe("collect", () => {
     });
 
     expect(result).toEqual({
+      incomplete: false,
       kind: "reported",
       machine: "abc-123",
       targets: [{ accepted: 2500, url }],
@@ -1109,7 +1122,7 @@ describe("collect", () => {
       today: new Date("2026-09-10T12:00:00.000Z"),
     });
 
-    expect(result).toEqual({ kind: "empty", warnings: [] });
+    expect(result).toEqual({ incomplete: false, kind: "empty", warnings: [] });
   });
 
   it("still reports Antigravity and Devin rows when ccusage fails", async () => {
@@ -1158,6 +1171,7 @@ describe("collect", () => {
     });
 
     expect(result).toEqual({
+      incomplete: true,
       kind: "reported",
       machine: "abc-123",
       targets: [{ accepted: 2, url }],

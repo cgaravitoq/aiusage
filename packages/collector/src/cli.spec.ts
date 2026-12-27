@@ -1,12 +1,22 @@
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type CliIo, runCli } from "./cli";
 import type { CommandRunner } from "./command";
 import { writeConfig } from "./config";
+import { devinTranscriptsDir } from "./devin";
 import type { Fetcher } from "./http";
 import { type CollectorPaths, collectorPaths } from "./paths";
+import { litellmPricesUrl } from "./pricing";
+import { writeTranscript } from "./test/devin-fixture";
 
 const identity = { hostname: "test-host", platformUuid: "abc-123" };
 const key = "tmx_secret_value";
@@ -31,6 +41,27 @@ const failingFetch: Fetcher = async () => {
 
 const failingRunner: CommandRunner = async () => {
   throw new Error("ccusage must not run in this path");
+};
+
+const pricedFetcher: Fetcher = async (requestUrl) => ({
+  status: 200,
+  text: async () =>
+    requestUrl === litellmPricesUrl
+      ? JSON.stringify({
+          "claude-fable-5-1": {
+            input_cost_per_token: 1e-5,
+            output_cost_per_token: 5e-5,
+          },
+        })
+      : '{"accepted":1}',
+});
+
+const writeDevinStep = async (model = "claude-fable-5-1"): Promise<void> => {
+  const transcripts = devinTranscriptsDir(home);
+  await mkdir(transcripts, { recursive: true });
+  writeTranscript(join(transcripts, "ok.json"), [
+    { at: today, model, output: 5, prompt: 7 },
+  ]);
 };
 
 interface Run {
@@ -114,6 +145,74 @@ describe("collect", () => {
       code: 0,
       stderr: [],
       stdout: ["nothing to report"],
+    });
+  });
+
+  it("exits 1 after reporting the healthy sources when a transcript is unreadable", async () => {
+    await writeConfig(paths.configFile, { targets: [{ key, url }] });
+    const transcripts = devinTranscriptsDir(home);
+    await mkdir(transcripts, { recursive: true });
+    await writeFile(join(transcripts, "broken.json"), "{");
+    const result = await run(["collect"], {
+      fetcher: fetcherWith(200, '{"accepted":3}'),
+      runner: runnerWith(sample),
+    });
+
+    expect(result).toEqual({
+      code: 1,
+      stderr: [
+        expect.stringContaining(
+          `devin: skipped ${join(transcripts, "broken.json")}: `,
+        ),
+      ],
+      stdout: [`accepted 3 days for abc-123 at ${url}`],
+    });
+  });
+
+  it("exits 1 after reporting the local rows when ccusage fails", async () => {
+    await writeConfig(paths.configFile, { targets: [{ key, url }] });
+    await writeDevinStep();
+    const result = await run(["collect"], {
+      fetcher: pricedFetcher,
+      runner: async () => ({ exitCode: 2, stderr: "broken\n", stdout: "" }),
+    });
+
+    expect(result).toEqual({
+      code: 1,
+      stderr: ["ccusage: ccusage exited with 2: broken"],
+      stdout: [`accepted 1 days for abc-123 at ${url}`],
+    });
+  });
+
+  it("exits 1 without a report when the only usage cannot be priced for lack of a table", async () => {
+    await writeConfig(paths.configFile, { targets: [{ key, url }] });
+    await writeDevinStep();
+    const result = await run(["collect"], {
+      fetcher: async () => {
+        throw new Error("offline");
+      },
+      runner: runnerWith('{"daily":[]}'),
+    });
+
+    expect(result).toEqual({
+      code: 1,
+      stderr: ["devin: could not load model prices: offline"],
+      stdout: ["nothing to report"],
+    });
+  });
+
+  it("warns and exits 0 when a model has no price", async () => {
+    await writeConfig(paths.configFile, { targets: [{ key, url }] });
+    await writeDevinStep("brand-new-model");
+    const result = await run(["collect"], {
+      fetcher: pricedFetcher,
+      runner: runnerWith('{"daily":[]}'),
+    });
+
+    expect(result).toEqual({
+      code: 0,
+      stderr: ["devin: no price for brand-new-model"],
+      stdout: [`accepted 1 days for abc-123 at ${url}`],
     });
   });
 

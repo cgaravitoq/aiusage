@@ -5,6 +5,7 @@ import {
   readFile,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -212,6 +213,55 @@ describe("install", () => {
     expect(
       JSON.parse(await readFile(paths.configFile, "utf8")).targets,
     ).toEqual([{ key: "tmx_second", url: "https://tv.example" }]);
+  });
+
+  it.each([
+    { targets: [{ key: "tmx_first", url: "https://a.example" }] },
+    { key: "tmx_first", url: "https://a.example" },
+  ])("keeps the saved timezone on a reinstall without one", async (stored) => {
+    const home = await makeHome();
+    const paths = collectorPaths({ home });
+    await mkdir(dirname(paths.configFile), { recursive: true });
+    await writeFile(
+      paths.configFile,
+      JSON.stringify({ ...stored, timezone: "Asia/Tokyo" }),
+    );
+
+    await install({
+      cliPath,
+      env: { home },
+      execPath,
+      key: "tmx_rotated",
+      platform: "darwin",
+      uid: 501,
+      url: "https://a.example",
+    });
+
+    expect(JSON.parse(await readFile(paths.configFile, "utf8"))).toEqual({
+      targets: [{ key: "tmx_rotated", url: "https://a.example" }],
+      timezone: "Asia/Tokyo",
+    });
+  });
+
+  it("prefers the requested timezone over the saved one", async () => {
+    const home = await makeHome();
+    const paths = collectorPaths({ home });
+    const base = {
+      cliPath,
+      env: { home },
+      execPath,
+      key: "tmx_secret_value",
+      platform: "darwin" as const,
+      uid: 501,
+      url: "https://a.example",
+    };
+    await install({ ...base, timezone: "Asia/Tokyo" });
+
+    await install({ ...base, timezone: "Europe/Madrid" });
+
+    expect(JSON.parse(await readFile(paths.configFile, "utf8")).timezone).toBe(
+      "Europe/Madrid",
+    );
   });
 
   it("stores the canonical spelling of a non-machine zone", async () => {
@@ -550,6 +600,70 @@ describe("install", () => {
     expect(JSON.parse(await readFile(paths.configFile, "utf8"))).toEqual({
       targets: [{ key: "tmx_secret_value", url: "http://localhost:8797" }],
       timezone: machineZone,
+    });
+  });
+
+  describe("with a Homebrew Bun", () => {
+    const scheduledBun = async (
+      prefix: string,
+      runningBun: string,
+    ): Promise<string> => {
+      const plan = await install({
+        cliPath,
+        dryRun: true,
+        env: { home: prefix },
+        execPath: runningBun,
+        key: "tmx_secret_value",
+        log: () => undefined,
+        platform: "darwin",
+        uid: 501,
+        url: "http://localhost:8797",
+      });
+      return (
+        /<array>\s*<string>([^<]+)</.exec(plan.files[0].contents)?.[1] ?? ""
+      );
+    };
+
+    const writeBun = async (...segments: string[]): Promise<string> => {
+      const file = join(...segments);
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, "");
+      return file;
+    };
+
+    it("schedules the prefix's bin/bun when it is the running Bun", async () => {
+      const prefix = await makeHome();
+      const running = await writeBun(prefix, "Cellar/bun/1.5.0/bin/bun");
+      await mkdir(join(prefix, "bin"));
+      await symlink("../Cellar/bun/1.5.0/bin/bun", join(prefix, "bin/bun"));
+
+      expect(await scheduledBun(prefix, running)).toBe(join(prefix, "bin/bun"));
+    });
+
+    it("keeps the Cellar path when bin/bun is another version", async () => {
+      const prefix = await makeHome();
+      const running = await writeBun(prefix, "Cellar/bun/1.5.0/bin/bun");
+      await writeBun(prefix, "Cellar/bun/1.6.0/bin/bun");
+      await mkdir(join(prefix, "bin"));
+      await symlink("../Cellar/bun/1.6.0/bin/bun", join(prefix, "bin/bun"));
+
+      expect(await scheduledBun(prefix, running)).toBe(running);
+    });
+
+    it("keeps the Cellar path when the prefix has no bin/bun", async () => {
+      const prefix = await makeHome();
+      const running = await writeBun(prefix, "Cellar/bun/1.5.0/bin/bun");
+
+      expect(await scheduledBun(prefix, running)).toBe(running);
+    });
+
+    it("keeps a path outside a Cellar", async () => {
+      const prefix = await makeHome();
+      const running = await writeBun(prefix, "versions/1.5.0/bin/bun");
+      await mkdir(join(prefix, "bin"));
+      await symlink("../versions/1.5.0/bin/bun", join(prefix, "bin/bun"));
+
+      expect(await scheduledBun(prefix, running)).toBe(running);
     });
   });
 
