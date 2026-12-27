@@ -112,7 +112,8 @@ function batchesOf(
  * longer carries on a date it still reports, and the upsert leaves a row alone
  * while it already holds the reported numbers. An unchanged report writes none
  * of them. A provider missing from the report's own list was read only in part,
- * so its rows are inserted but never replace a stored one. */
+ * so its rows are a lower bound: they replace a stored one only when they carry
+ * more tokens. */
 const pruneGapSql = `DELETE FROM usage_days
 WHERE user_id = ? AND machine_id = ? AND provider = ? AND date > ? AND date < ?`;
 
@@ -132,7 +133,10 @@ ON CONFLICT (user_id, machine_id, date, provider, model) DO UPDATE SET
   cache_read = excluded.cache_read,
   cost_usd = excluded.cost_usd,
   updated_at = CURRENT_TIMESTAMP
-WHERE ? AND (usage_days.input IS NOT excluded.input
+WHERE (? OR excluded.input + excluded.output + excluded.cache_create
+    + excluded.cache_read > usage_days.input + usage_days.output
+    + usage_days.cache_create + usage_days.cache_read)
+  AND (usage_days.input IS NOT excluded.input
   OR usage_days.output IS NOT excluded.output
   OR usage_days.cache_create IS NOT excluded.cache_create
   OR usage_days.cache_read IS NOT excluded.cache_read

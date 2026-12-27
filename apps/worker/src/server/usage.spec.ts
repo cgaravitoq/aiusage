@@ -388,57 +388,48 @@ describe("recordUsage", () => {
     ]);
   });
 
-  it("never changes a stored row of a provider the report leaves out", async () => {
+  it("only raises a stored row of a provider the report leaves out", async () => {
     const sqlite = database();
     const db = sqlite.asD1();
     const userId = seedUser(sqlite);
-    const send = (days: UsageDay[], providers: string[]) =>
-      recordUsage(
+    const devin = (tokens: Partial<UsageDay>) =>
+      day({
+        cache_create: 0,
+        cache_read: 0,
+        input: 0,
+        model: "devin-a",
+        output: 0,
+        provider: "devin",
+        ...tokens,
+      });
+    const storedAfter = async (row: UsageDay, providers: string[]) => {
+      await recordUsage(
         db,
         userId,
-        report("mac-1", days, "UTC", providers),
+        report("mac-1", [row], "UTC", providers),
         reportedAt,
       );
-    const stored = () =>
-      sqlite.query<{ input: number; model: string }>(
-        "SELECT model, input FROM usage_days ORDER BY model",
-      );
-    const claude = { model: "claude-opus-5", provider: "anthropic" };
-    const devin = { model: "devin-a", provider: "devin" };
-    const newDevin = { model: "devin-b", provider: "devin" };
+      const [{ cache_create, cache_read, input, output }] = storedUsage(sqlite);
+      return [input, output, cache_create, cache_read];
+    };
 
-    await send(
-      [day({ ...claude, input: 10 }), day({ ...devin, input: 100 })],
-      ["anthropic", "devin"],
+    expect(await storedAfter(devin({ input: 60, cache_read: 40 }), [])).toEqual(
+      [60, 0, 0, 40],
     );
-    await send(
-      [
-        day({ ...claude, input: 5 }),
-        day({ ...devin, input: 30 }),
-        day({ ...newDevin, input: 7 }),
-      ],
-      ["anthropic"],
-    );
-
-    expect(stored()).toEqual([
-      { input: 5, model: "claude-opus-5" },
-      { input: 100, model: "devin-a" },
-      { input: 7, model: "devin-b" },
-    ]);
-
-    await send([day({ ...devin, input: 30 })], []);
-
-    expect(stored()).toContainEqual({ input: 100, model: "devin-a" });
-
-    await send(
-      [day({ ...devin, input: 60 }), day({ ...newDevin, input: 9 })],
-      ["devin"],
-    );
-
-    expect(stored()).toEqual([
-      { input: 5, model: "claude-opus-5" },
-      { input: 60, model: "devin-a" },
-      { input: 9, model: "devin-b" },
+    expect(
+      await storedAfter(devin({ input: 70, cache_read: 20 }), ["anthropic"]),
+    ).toEqual([60, 0, 0, 40]);
+    expect(
+      await storedAfter(devin({ input: 70, cache_read: 30 }), ["anthropic"]),
+    ).toEqual([60, 0, 0, 40]);
+    expect(
+      await storedAfter(
+        devin({ input: 50, output: 20, cache_create: 20, cache_read: 30 }),
+        ["anthropic"],
+      ),
+    ).toEqual([50, 20, 20, 30]);
+    expect(await storedAfter(devin({ input: 30 }), ["devin"])).toEqual([
+      30, 0, 0, 0,
     ]);
   });
 
