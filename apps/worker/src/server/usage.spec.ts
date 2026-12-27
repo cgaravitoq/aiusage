@@ -388,6 +388,60 @@ describe("recordUsage", () => {
     ]);
   });
 
+  it("never changes a stored row of a provider the report leaves out", async () => {
+    const sqlite = database();
+    const db = sqlite.asD1();
+    const userId = seedUser(sqlite);
+    const send = (days: UsageDay[], providers: string[]) =>
+      recordUsage(
+        db,
+        userId,
+        report("mac-1", days, "UTC", providers),
+        reportedAt,
+      );
+    const stored = () =>
+      sqlite.query<{ input: number; model: string }>(
+        "SELECT model, input FROM usage_days ORDER BY model",
+      );
+    const claude = { model: "claude-opus-5", provider: "anthropic" };
+    const devin = { model: "devin-a", provider: "devin" };
+    const newDevin = { model: "devin-b", provider: "devin" };
+
+    await send(
+      [day({ ...claude, input: 10 }), day({ ...devin, input: 100 })],
+      ["anthropic", "devin"],
+    );
+    await send(
+      [
+        day({ ...claude, input: 5 }),
+        day({ ...devin, input: 30 }),
+        day({ ...newDevin, input: 7 }),
+      ],
+      ["anthropic"],
+    );
+
+    expect(stored()).toEqual([
+      { input: 5, model: "claude-opus-5" },
+      { input: 100, model: "devin-a" },
+      { input: 7, model: "devin-b" },
+    ]);
+
+    await send([day({ ...devin, input: 30 })], []);
+
+    expect(stored()).toContainEqual({ input: 100, model: "devin-a" });
+
+    await send(
+      [day({ ...devin, input: 60 }), day({ ...newDevin, input: 9 })],
+      ["devin"],
+    );
+
+    expect(stored()).toEqual([
+      { input: 5, model: "claude-opus-5" },
+      { input: 60, model: "devin-a" },
+      { input: 9, model: "devin-b" },
+    ]);
+  });
+
   it("a report without providers prunes nothing and stores its days", async () => {
     const sqlite = database();
     const db = sqlite.asD1();
